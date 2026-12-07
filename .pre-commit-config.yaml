@@ -37,19 +37,19 @@ repos:
       - id: add-trailing-comma
 
   - repo: https://github.com/pycqa/isort
-    rev: 9.0.2
+    rev: 10.0.0b3
     hooks:
       - id: isort
         args: [ --profile, black, --filter-files ]
 
   - repo: https://github.com/psf/black-pre-commit-mirror
-    rev: 26.10.1
+    rev: 26.12.0
     hooks:
       - id: black
         language_version: python3.14
 
   - repo: https://github.com/jazzband/pip-tools
-    rev: v7.6.2
+    rev: v7.7.0
     hooks:
       - id: pip-compile
         name: pip-compile requirements-dev.txt
