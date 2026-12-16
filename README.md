@@ -25,8 +25,8 @@ tab_, where the presentation should be the first video, or at the very least a v
 very high up in the list (e.g. the Pokémon YouTube Channel often schedules a lot of live
 streams regarding regional tournaments, etc.).
 
-[^1]:
-Specifically, [Sunappu's Nintendo Direct countdown](https://nintendodirect.sunappu.net/en)
+[^1]: Specifically, it
+uses [Sunappu's Nintendo Direct countdown](https://nintendodirect.sunappu.net/en)
 for Nintendo Direct events. Used to rely on scraping Bulbapedia for Pokémon Presents
 but that is no longer possible. Instead, I do my best to schedule those manually.
 
