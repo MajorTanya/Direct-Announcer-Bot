@@ -16,19 +16,19 @@ apscheduler==3.11.3
     # via DirectAnnouncerBot (pyproject.toml)
 attrs==26.1.0
     # via aiohttp
-audioop-lts==0.2.2
+audioop-lts==0.3.1
     # via discord-py
-black==26.10.1
+black==26.12.0
     # via DirectAnnouncerBot (pyproject.toml)
 cfgv==3.5.0
     # via pre-commit
-click==8.5.0
+click==8.5.1
     # via black
 discord-py==2.7.1
     # via DirectAnnouncerBot (pyproject.toml)
-distlib==0.4.4
+distlib==0.4.5
     # via virtualenv
-filelock==4.2.4
+filelock==4.6.1
     # via
     #   python-discovery
     #   virtualenv
@@ -38,29 +38,29 @@ frozenlist==1.8.0
     #   aiosignal
 identify==2.6.20
     # via pre-commit
-idna==3.20
+idna==3.22
     # via yarl
 isort==9.0.2
     # via DirectAnnouncerBot (pyproject.toml)
-multidict==7.2.1
+multidict==7.3.0
     # via
     #   aiohttp
     #   yarl
-mypy-extensions==1.1.0
+mypy-extensions==1.2.0
     # via
     #   black
     #   isort
-nodeenv==1.11.0
+nodeenv==1.12.0
     # via
     #   pre-commit
     #   pyright
-packaging==26.3
+packaging==26.4
     # via
     #   black
     #   virtualenv
 pathspec==1.1.1
     # via black
-platformdirs==4.14.0
+platformdirs==4.15.1
     # via
     #   black
     #   virtualenv
@@ -72,13 +72,13 @@ propcache==0.5.4
     #   yarl
 pyright==1.1.414
     # via DirectAnnouncerBot (pyproject.toml)
-python-discovery==1.6.7
+python-discovery==1.9.14
     # via virtualenv
 python-dotenv==1.2.4
     # via DirectAnnouncerBot (pyproject.toml)
 pytokens==0.4.1
     # via black
-pyyaml==6.0.3
+pyyaml==6.0.5
     # via pre-commit
 typing-extensions==4.16.0
     # via pyright
@@ -86,7 +86,7 @@ tzdata==2026.6
     # via tzlocal
 tzlocal==5.4.5
     # via apscheduler
-virtualenv==21.15.1
+virtualenv==21.18.1
     # via pre-commit
 yarl==1.25.1
     # via aiohttp

@@ -16,7 +16,7 @@ apscheduler==3.11.3
     # via DirectAnnouncerBot (pyproject.toml)
 attrs==26.1.0
     # via aiohttp
-audioop-lts==0.2.2
+audioop-lts==0.3.1
     # via discord-py
 discord-py==2.7.1
     # via DirectAnnouncerBot (pyproject.toml)
@@ -24,9 +24,9 @@ frozenlist==1.8.0
     # via
     #   aiohttp
     #   aiosignal
-idna==3.20
+idna==3.22
     # via yarl
-multidict==7.2.1
+multidict==7.3.0
     # via
     #   aiohttp
     #   yarl
