@@ -1003,7 +1003,9 @@ class CoreCog(commands.Cog, name="Core"):
             return None
 
         stored_events = EventDB.get_events(event_type)
-        if stored_events is not None and event_dt in stored_events:
+        if stored_events is not None and any(
+            e.start_dt == event_dt for e in stored_events
+        ):
             await msg.edit(
                 content=f"A {event_type} is already scheduled for {formatted_dt}.",
                 view=None,
