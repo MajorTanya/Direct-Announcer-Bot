@@ -72,8 +72,8 @@ async def _fetch_sunappu_directs() -> list[Event]:
             Event(
                 type=EventType.DIRECT,
                 start_dt=dt,
-                topic=data["topic"] if "topic" in data else None,
-                duration=data["duration"] if "duration" in data else None,
+                topic=data.get("topic"),
+                duration=data.get("duration"),
             ),
         )
 
