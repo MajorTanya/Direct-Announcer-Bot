@@ -38,6 +38,7 @@ class EventType(enum.Enum):
 class Event(NamedTuple):
     type: EventType
     start_dt: datetime
+    topic: str | None
 
     def to_job_id(self) -> str:
         if self.type is EventType.DIRECT:

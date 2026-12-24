@@ -68,7 +68,13 @@ async def _fetch_sunappu_directs() -> list[Event]:
             # events are ordered newest -> oldest, so if this is in the past, stop
             break
 
-        upcoming_events.append(Event(EventType.DIRECT, dt))
+        upcoming_events.append(
+            Event(
+                type=EventType.DIRECT,
+                start_dt=dt,
+                topic=data["topic"] if "topic" in data else None,
+            ),
+        )
 
     return upcoming_events
 

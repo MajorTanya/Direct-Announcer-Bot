@@ -28,6 +28,24 @@ _MIGRATIONS: dict[int, tuple[tuple[str, str], ...]] = {
             "DROP TABLE IF EXISTS timestamps;",
         ),
     ),
+    2: (
+        (
+            "Add topic column to the events table",
+            "ALTER TABLE events ADD COLUMN topic TEXT;",
+        ),
+        (
+            "Backfill topic column in events table",
+            textwrap.dedent(
+                """
+                UPDATE events
+                SET topic = CASE event
+                                WHEN 0 THEN 'Nintendo Direct'
+                                ELSE 'Pokémon Presents' END
+                WHERE event in (0, 1);
+                """.strip(),
+            ),
+        ),
+    ),
 }
 # endregion
 
@@ -37,7 +55,8 @@ _CREATE_EVENTS_TABLE = textwrap.dedent(
     CREATE TABLE IF NOT EXISTS events
     (
         event     INTEGER NOT NULL,
-        timestamp TEXT NOT NULL,
+        timestamp TEXT    NOT NULL,
+        topic     TEXT,
         PRIMARY KEY (event, timestamp)
     )
     """.strip(),
@@ -72,13 +91,15 @@ _DELETE_DIRECT_EVENT = "DELETE FROM events WHERE event = 0 AND timestamp = ?;"
 _DELETE_ALL_POKEMON_EVENTS = "DELETE FROM events WHERE event = 1;"
 _DELETE_POKEMON_EVENT = "DELETE FROM events WHERE event = 1 AND timestamp = ?;"
 
-_INSERT_DIRECT_EVENT = "INSERT OR REPLACE INTO events (event, timestamp) VALUES (0, ?);"
+_INSERT_DIRECT_EVENT = (
+    "INSERT OR REPLACE INTO events (event, timestamp, topic) VALUES (0, ?, ?);"
+)
 _INSERT_POKEMON_EVENT = (
-    "INSERT OR REPLACE INTO events (event, timestamp) VALUES (1, ?);"
+    "INSERT OR REPLACE INTO events (event, timestamp, topic) VALUES (1, ?, ?);"
 )
 
-_SELECT_DIRECT_EVENTS = "SELECT timestamp FROM events WHERE event = 0;"
-_SELECT_POKEMON_EVENTS = "SELECT timestamp FROM events WHERE event = 1;"
+_SELECT_DIRECT_EVENTS = "SELECT timestamp, topic FROM events WHERE event = 0;"
+_SELECT_POKEMON_EVENTS = "SELECT timestamp, topic FROM events WHERE event = 1;"
 # endregion
 
 # region Guilds DML
@@ -396,7 +417,18 @@ class EventDB:
         else:
             if len(rows) == 0:
                 return None
-            return sorted(Event(event, datetime.fromisoformat(e[0])) for e in rows)
+
+            return sorted(
+                (
+                    Event(
+                        type=event,
+                        start_dt=datetime.fromisoformat(e[0]),
+                        topic=e[1],
+                    )
+                    for e in rows
+                ),
+                key=lambda ev: ev.start_dt,
+            )
 
     @staticmethod
     def store_event(event: Event) -> None:
@@ -408,7 +440,7 @@ class EventDB:
 
         try:
             with _open_db_cursor() as cur:
-                cur.execute(query, (event.start_dt.isoformat(),))
+                cur.execute(query, (event.start_dt.isoformat(), event.topic))
         except sqlite3.Error as e:
             _LOGGER.error(
                 "Error inserting %r timestamp (%r)",

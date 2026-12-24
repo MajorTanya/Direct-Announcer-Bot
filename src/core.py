@@ -92,12 +92,18 @@ def _notify_for_event(
         )
         _LOGGER.debug("Notifying guild %d about %r", guild_id, event)
         try:
+            topic = (
+                f"**{event.topic}**"
+                if event.topic is not None
+                else "No specific topic known"
+            )
             coro = channel.send(
                 (
                     f"{role.mention}\n"
                     f"{event.type.to_display_str()} is starting soon!\n"
                     f"Scheduled for {format_dt(event.start_dt, style="s")} "
-                    f"({format_dt(event.start_dt, style="R")}).\n\n"
+                    f"({format_dt(event.start_dt, style="R")}).\n"
+                    f"Topic: {topic}\n\n"
                     f"Channel link: {channel_link}"
                 ),
                 allowed_mentions=MENTION_ROLES,
@@ -119,6 +125,16 @@ def _notify_for_event(
 
 def _format_dt(dt: datetime) -> str:
     return f"{format_dt(dt, style="F")} ({format_dt(dt, style="R")})"
+
+
+def _make_upcoming_text(event: Event) -> str:
+    topic = (
+        f"**{event.topic}**" if event.topic is not None else "No specific topic known"
+    )
+    return (
+        f"**{event.type.to_display_str()}** on {_format_dt(event.start_dt)}\n"
+        f"  Topic: {topic}"
+    )
 
 
 class CoreCog(commands.Cog, name="Core"):
@@ -866,14 +882,12 @@ class CoreCog(commands.Cog, name="Core"):
         if direct_events is not None and len(direct_events) > 0:
             for direct in direct_events:
                 if direct.start_dt > now:
-                    msgs.append(f"**Nintendo Direct** on {_format_dt(direct.start_dt)}")
+                    msgs.append(_make_upcoming_text(direct))
 
         if pokemon_events is not None and len(pokemon_events) > 0:
             for pokemon in pokemon_events:
                 if pokemon.start_dt > now:
-                    msgs.append(
-                        f"**Pokémon Presents** on {_format_dt(pokemon.start_dt)}",
-                    )
+                    msgs.append(_make_upcoming_text(pokemon))
 
         if len(msgs) == 0:
             msg = "None at this time"
@@ -935,6 +949,7 @@ class CoreCog(commands.Cog, name="Core"):
         ctx: commands.Context[DirectAnnouncerBot],
         kind: Literal["direct", "pokemon"],
         timestamp: int,
+        topic: str,
     ) -> None:
         if ctx.author.id != DEV_ID or ctx.guild is None or ctx.guild.id != DEV_GUILD:
             return None
@@ -957,7 +972,12 @@ class CoreCog(commands.Cog, name="Core"):
 
         confirmation_view = EditConfirmationView()
         msg = await ctx.reply(
-            f"Is this {event_type.to_display_str()} date correct?\n\n{formatted_dt}",
+            (
+                f"Is this {event_type.to_display_str()} date correct?\n"
+                f"{formatted_dt}\n\n"
+                f"Is this topic correct?\n"
+                f"> {topic}"
+            ),
             view=confirmation_view,
         )
 
@@ -977,13 +997,20 @@ class CoreCog(commands.Cog, name="Core"):
             )
             return None
 
-        event = Event(event_type, event_dt)
+        event = Event(
+            type=event_type,
+            start_dt=event_dt,
+            topic=topic,
+        )
 
         EventDB.store_event(event)
         self._schedule_notification(event)
 
         await msg.edit(
-            content=f"Scheduled {event.type.to_display_str()} for {formatted_dt}.",
+            content=(
+                f"Scheduled {event.type.to_display_str()} for {formatted_dt}.\n"
+                f"Topic: {topic}"
+            ),
             view=None,
         )
         return None
