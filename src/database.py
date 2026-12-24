@@ -52,6 +52,12 @@ _MIGRATIONS: dict[int, tuple[tuple[str, str], ...]] = {
             "ALTER TABLE events ADD COLUMN duration INTEGER;",
         ),  # no sensible backfill data so no backfill migration
     ),
+    4: (
+        (
+            "Add manual column to the events table",
+            "ALTER TABLE events ADD COLUMN manual INTEGER NOT NULL DEFAULT 0;",
+        ),
+    ),
 }
 # endregion
 
@@ -64,6 +70,7 @@ _CREATE_EVENTS_TABLE = textwrap.dedent(
         timestamp TEXT    NOT NULL,
         topic     TEXT,
         duration  INTEGER,
+        manual    INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (event, timestamp)
     )
     """.strip(),
@@ -93,23 +100,42 @@ _CREATE_LOGS_TABLE = textwrap.dedent(
 # endregion
 
 # region Events DML
-_DELETE_ALL_DIRECT_EVENTS = "DELETE FROM events WHERE event = 0;"
-_DELETE_ALL_POKEMON_EVENTS = "DELETE FROM events WHERE event = 1;"
+_DELETE_SCRAPED_DIRECT_EVENTS = "DELETE FROM events WHERE event = 0 AND manual = 0;"
+_DELETE_SCRAPED_POKEMON_EVENTS = "DELETE FROM events WHERE event = 1 AND manual = 0;"
+
+_DELETE_MANUAL_DIRECTS_ON_DATE = textwrap.dedent(
+    """
+    DELETE
+    FROM events
+    WHERE event = 0
+      AND manual = 1
+      AND substr(timestamp, 1, 10) = ?;
+    """,
+)
+_DELETE_MANUAL_POKEMON_ON_DATE = textwrap.dedent(
+    """
+    DELETE
+    FROM events
+    WHERE event = 1
+      AND manual = 1
+      AND substr(timestamp, 1, 10) = ?;
+    """,
+)
 
 _INSERT_DIRECT_EVENT = textwrap.dedent(
     """
     INSERT OR
     REPLACE
-    INTO events (event, timestamp, topic, duration)
-    VALUES (0, ?, ?, ?);
+    INTO events (event, timestamp, topic, duration, manual)
+    VALUES (0, ?, ?, ?, ?);
     """.strip(),
 )
 _INSERT_POKEMON_EVENT = textwrap.dedent(
     """
     INSERT OR
     REPLACE
-    INTO events (event, timestamp, topic, duration)
-    VALUES (1, ?, ?, ?);
+    INTO events (event, timestamp, topic, duration, manual)
+    VALUES (1, ?, ?, ?, ?);
     """.strip(),
 )
 
@@ -412,7 +438,7 @@ class EventDB:
             )
 
     @staticmethod
-    def store_event(event: Event) -> None:
+    def store_manual_event(event: Event) -> None:
         query = (
             _INSERT_DIRECT_EVENT
             if event.type is EventType.DIRECT
@@ -427,6 +453,7 @@ class EventDB:
                         event.start_dt.isoformat(),
                         event.topic,
                         event.duration,
+                        1,
                     ),
                 )
         except sqlite3.Error as e:
@@ -442,10 +469,12 @@ class EventDB:
     @staticmethod
     def set_events_with_purge(event: EventType, events: list[Event]) -> None:
         if event is EventType.DIRECT:
-            purge_query = _DELETE_ALL_DIRECT_EVENTS
+            purge_query = _DELETE_SCRAPED_DIRECT_EVENTS
+            manual_purge_query = _DELETE_MANUAL_DIRECTS_ON_DATE
             store_query = _INSERT_DIRECT_EVENT
         elif event is EventType.POKEMON:
-            purge_query = _DELETE_ALL_POKEMON_EVENTS
+            purge_query = _DELETE_SCRAPED_POKEMON_EVENTS
+            manual_purge_query = _DELETE_MANUAL_POKEMON_ON_DATE
             store_query = _INSERT_POKEMON_EVENT
         else:
             assert_never(event)
@@ -454,8 +483,12 @@ class EventDB:
             with _open_db_cursor() as cur:
                 cur.execute(purge_query)
                 cur.executemany(
+                    manual_purge_query,
+                    ((e.start_dt.date().isoformat(),) for e in events),
+                )
+                cur.executemany(
                     store_query,
-                    ((e.start_dt.isoformat(), e.topic, e.duration) for e in events),
+                    ((e.start_dt.isoformat(), e.topic, e.duration, 0) for e in events),
                 )
         except sqlite3.Error as e:
             _LOGGER.error("Error setting events %r", events, exc_info=e)

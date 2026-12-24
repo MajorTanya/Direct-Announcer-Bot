@@ -26,6 +26,8 @@ class _DirectData(TypedDict):
 async def get_upcoming_nintendo_directs() -> list[Event]:
     try:
         scraped_upcoming = await _fetch_sunappu_directs()
+
+        EventDB.set_events_with_purge(EventType.DIRECT, scraped_upcoming)
     except (
         ScrapeException,
         aiohttp.ClientError,
@@ -36,16 +38,13 @@ async def get_upcoming_nintendo_directs() -> list[Event]:
             "Failed to fetch Directs from Sunappu, falling back on stored",
             exc_info=e,
         )
-        now = datetime.now(tz=UTC)
-        stored = EventDB.get_events(EventType.DIRECT)
-        if stored is None:
-            raise
 
-        return [e for e in stored if e.start_dt > now]
+    now = datetime.now(tz=UTC)
+    stored = EventDB.get_events(EventType.DIRECT)
+    if stored is None:
+        raise Exception("Error getting events from DB")
 
-    EventDB.set_events_with_purge(EventType.DIRECT, scraped_upcoming)
-
-    return scraped_upcoming
+    return [e for e in stored if e.start_dt > now]
 
 
 async def _fetch_sunappu_directs() -> list[Event]:

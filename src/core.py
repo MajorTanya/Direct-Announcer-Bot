@@ -1030,7 +1030,7 @@ class CoreCog(commands.Cog, name="Core"):
             duration=duration,
         )
 
-        EventDB.store_event(event)
+        EventDB.store_manual_event(event)
         self._schedule_notification(event)
 
         await msg.edit(
