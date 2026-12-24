@@ -94,9 +94,7 @@ _CREATE_LOGS_TABLE = textwrap.dedent(
 
 # region Events DML
 _DELETE_ALL_DIRECT_EVENTS = "DELETE FROM events WHERE event = 0;"
-_DELETE_DIRECT_EVENT = "DELETE FROM events WHERE event = 0 AND timestamp = ?;"
 _DELETE_ALL_POKEMON_EVENTS = "DELETE FROM events WHERE event = 1;"
-_DELETE_POKEMON_EVENT = "DELETE FROM events WHERE event = 1 AND timestamp = ?;"
 
 _INSERT_DIRECT_EVENT = textwrap.dedent(
     """
@@ -384,40 +382,6 @@ class GuildDB:
 
 
 class EventDB:
-    @staticmethod
-    def delete_event(event: Event) -> bool:
-        query = (
-            _DELETE_DIRECT_EVENT
-            if event.type is EventType.DIRECT
-            else _DELETE_POKEMON_EVENT
-        )
-
-        try:
-            with _open_db_cursor() as cur:
-                cur.execute(query, (event.start_dt.isoformat(),))
-        except sqlite3.Error as e:
-            _LOGGER.error("Error deleting %r timestamp", event, exc_info=e)
-            return False
-
-        return True
-
-    @staticmethod
-    def delete_all_events(event: EventType) -> bool:
-        query = (
-            _DELETE_ALL_DIRECT_EVENTS
-            if event is EventType.DIRECT
-            else _DELETE_ALL_POKEMON_EVENTS
-        )
-
-        try:
-            with _open_db_cursor() as cur:
-                cur.execute(query)
-        except sqlite3.Error as e:
-            _LOGGER.error("Error deleting %r timestamp", event, exc_info=e)
-            return False
-
-        return True
-
     @staticmethod
     def get_events(event: EventType) -> list[Event] | None:
         query = (
