@@ -8,11 +8,11 @@ from datetime import datetime
 from itertools import islice
 from typing import NamedTuple
 
-from src.events import Events
+from src.events import EventType
 
 
 class EventSettings(NamedTuple):
-    event: Events
+    event: EventType
     channel_id: int
     ping_role_id: int
 
@@ -189,8 +189,8 @@ class GuildDB:
         return None
 
     @staticmethod
-    def get_all_guilds_for_event(event: Events) -> dict[int, EventSettings]:
-        if event is Events.DIRECT:
+    def get_all_guilds_for_event(event: EventType) -> dict[int, EventSettings]:
+        if event is EventType.DIRECT:
             query = _SELECT_DIRECT_ENABLED_GUILDS
         else:
             query = _SELECT_POKEMON_ENABLED_GUILDS
@@ -247,12 +247,12 @@ class GuildDB:
     @staticmethod
     def set_ping_role(
         guild_id: int,
-        event: Events,
+        event: EventType,
         role_id: int,
     ) -> None:
         query = (
             _SET_DIRECT_PING_ROLE_ID
-            if event == Events.DIRECT
+            if event == EventType.DIRECT
             else _SET_POKEMON_PING_ROLE_ID
         )
 
@@ -271,10 +271,10 @@ class GuildDB:
         return None
 
     @staticmethod
-    def get_ping_role(guild_id: int, event: Events) -> int | None:
+    def get_ping_role(guild_id: int, event: EventType) -> int | None:
         query = (
             _SELECT_DIRECT_PING_ROLE_ID
-            if event == Events.DIRECT
+            if event == EventType.DIRECT
             else _SELECT_POKEMON_PING_ROLE_ID
         )
 
@@ -296,12 +296,12 @@ class GuildDB:
     @staticmethod
     def set_pings_enabled(
         guild_id: int,
-        event: Events,
+        event: EventType,
         pings_enabled: bool,
     ) -> None:
         query = (
             _SET_DIRECT_PINGS_ENABLED
-            if event is Events.DIRECT
+            if event is EventType.DIRECT
             else _SET_POKEMON_PINGS_ENABLED
         )
 
@@ -320,10 +320,10 @@ class GuildDB:
         return None
 
     @staticmethod
-    def get_pings_enabled(guild_id: int, event: Events) -> bool:
+    def get_pings_enabled(guild_id: int, event: EventType) -> bool:
         query = (
             _SELECT_DIRECT_PINGS_ENABLED
-            if event is Events.DIRECT
+            if event is EventType.DIRECT
             else _SELECT_POKEMON_PINGS_ENABLED
         )
 
@@ -345,9 +345,9 @@ class GuildDB:
 
 class EventDB:
     @staticmethod
-    def delete_event(event: Events, dt: datetime) -> bool:
+    def delete_event(event: EventType, dt: datetime) -> bool:
         query = (
-            _DELETE_DIRECT_EVENT if event is Events.DIRECT else _DELETE_POKEMON_EVENT
+            _DELETE_DIRECT_EVENT if event is EventType.DIRECT else _DELETE_POKEMON_EVENT
         )
 
         try:
@@ -360,10 +360,10 @@ class EventDB:
         return True
 
     @staticmethod
-    def delete_all_events(event: Events) -> bool:
+    def delete_all_events(event: EventType) -> bool:
         query = (
             _DELETE_ALL_DIRECT_EVENTS
-            if event is Events.DIRECT
+            if event is EventType.DIRECT
             else _DELETE_ALL_POKEMON_EVENTS
         )
 
@@ -377,9 +377,11 @@ class EventDB:
         return True
 
     @staticmethod
-    def get_events(event: Events) -> list[datetime] | None:
+    def get_events(event: EventType) -> list[datetime] | None:
         query = (
-            _SELECT_DIRECT_EVENTS if event is Events.DIRECT else _SELECT_POKEMON_EVENTS
+            _SELECT_DIRECT_EVENTS
+            if event is EventType.DIRECT
+            else _SELECT_POKEMON_EVENTS
         )
 
         try:
@@ -395,9 +397,9 @@ class EventDB:
             return sorted(([datetime.fromisoformat(e[0]) for e in rows]))
 
     @staticmethod
-    def store_event(event: Events, timestamp: datetime) -> None:
+    def store_event(event: EventType, timestamp: datetime) -> None:
         query = (
-            _INSERT_DIRECT_EVENT if event is Events.DIRECT else _INSERT_POKEMON_EVENT
+            _INSERT_DIRECT_EVENT if event is EventType.DIRECT else _INSERT_POKEMON_EVENT
         )
 
         try:
@@ -416,7 +418,7 @@ class EventDB:
 
 class LogDB:
     @staticmethod
-    def log_run(event: Events, dt: datetime) -> None:
+    def log_run(event: EventType, dt: datetime) -> None:
         try:
             with _open_db_cursor() as cur:
                 cur.execute(

@@ -13,7 +13,7 @@ from discord.utils import format_dt
 from config.config_data import DEV_GUILD, DEV_ID
 from src.bot import DirectAnnouncerBot
 from src.database import EventDB, GuildDB, LogDB
-from src.events import Events
+from src.events import EventType
 from src.scraping.nintendo_direct import get_upcoming_nintendo_directs
 from src.scraping.scraper_exceptions import ParseException, ScrapeException
 from src.util import MENTION_ROLES, NO_MENTIONS_AT_ALL
@@ -54,7 +54,7 @@ class EditConfirmationView(discord.ui.View):
 def _notify_for_event(
     *,
     bot: DirectAnnouncerBot,
-    event: Events,
+    event: EventType,
     dt: datetime,
 ) -> None:
     guild_configs = GuildDB.get_all_guilds_for_event(event)
@@ -87,7 +87,7 @@ def _notify_for_event(
             continue
 
         channel_link = (
-            _NINTENDO_YT_CHANNEL if event is Events.DIRECT else _POKEMON_YT_CHANNEL
+            _NINTENDO_YT_CHANNEL if event is EventType.DIRECT else _POKEMON_YT_CHANNEL
         )
         _LOGGER.debug("Notifying guild %d about %r", guild_id, event)
         try:
@@ -140,7 +140,7 @@ class CoreCog(commands.Cog, name="Core"):
     def _schedule_notification(
         self,
         dt: datetime,
-        event: Events,
+        event: EventType,
     ) -> None:
         current_job = self.scheduler.get_job(event.to_job_id(dt))
         assert isinstance(current_job, Job) or current_job is None
@@ -166,14 +166,14 @@ class CoreCog(commands.Cog, name="Core"):
         try:
             upcoming_directs = await get_upcoming_nintendo_directs()
             for dt in upcoming_directs:
-                self._schedule_notification(dt, Events.DIRECT)
+                self._schedule_notification(dt, EventType.DIRECT)
         except (ScrapeException, ParseException) as e:
             _LOGGER.error(e.msg)
 
-        upcoming_presents = EventDB.get_events(Events.POKEMON)
+        upcoming_presents = EventDB.get_events(EventType.POKEMON)
         if upcoming_presents is not None:
             for dt in upcoming_presents:
-                self._schedule_notification(dt, Events.POKEMON)
+                self._schedule_notification(dt, EventType.POKEMON)
 
     @scraper_task.before_loop
     async def before_scraper_task(self) -> None:
@@ -285,7 +285,7 @@ class CoreCog(commands.Cog, name="Core"):
         if role is None:
             current_role_id = GuildDB.get_ping_role(
                 guild_id=ctx.guild.id,
-                event=Events.DIRECT,
+                event=EventType.DIRECT,
             )
             if current_role_id is None:
                 msg = "No notification role for Nintendo Directs configured."
@@ -315,7 +315,7 @@ class CoreCog(commands.Cog, name="Core"):
 
         GuildDB.set_ping_role(
             guild_id=ctx.guild.id,
-            event=Events.DIRECT,
+            event=EventType.DIRECT,
             role_id=role.id,
         )
 
@@ -370,7 +370,7 @@ class CoreCog(commands.Cog, name="Core"):
         if role is None:
             current_role_id = GuildDB.get_ping_role(
                 guild_id=ctx.guild.id,
-                event=Events.POKEMON,
+                event=EventType.POKEMON,
             )
             if current_role_id is None:
                 msg = "No notification role for Pokémon Presents configured."
@@ -400,7 +400,7 @@ class CoreCog(commands.Cog, name="Core"):
 
         GuildDB.set_ping_role(
             guild_id=ctx.guild.id,
-            event=Events.POKEMON,
+            event=EventType.POKEMON,
             role_id=role.id,
         )
 
@@ -442,7 +442,7 @@ class CoreCog(commands.Cog, name="Core"):
         if enabled is None:
             directs_enabled = GuildDB.get_pings_enabled(
                 guild_id=ctx.guild.id,
-                event=Events.DIRECT,
+                event=EventType.DIRECT,
             )
             state_str = "enabled" if directs_enabled else "disabled"
             msg = f"Nintendo Direct notifications are currently **{state_str}**."
@@ -452,7 +452,7 @@ class CoreCog(commands.Cog, name="Core"):
 
         GuildDB.set_pings_enabled(
             guild_id=ctx.guild.id,
-            event=Events.DIRECT,
+            event=EventType.DIRECT,
             pings_enabled=enabled,
         )
 
@@ -489,7 +489,7 @@ class CoreCog(commands.Cog, name="Core"):
         if enabled is None:
             pokemon_enabled = GuildDB.get_pings_enabled(
                 guild_id=ctx.guild.id,
-                event=Events.POKEMON,
+                event=EventType.POKEMON,
             )
             state_str = "enabled" if pokemon_enabled else "disabled"
             msg = f"Pokémon Presents notifications are currently **{state_str}**."
@@ -499,7 +499,7 @@ class CoreCog(commands.Cog, name="Core"):
 
         GuildDB.set_pings_enabled(
             guild_id=ctx.guild.id,
-            event=Events.POKEMON,
+            event=EventType.POKEMON,
             pings_enabled=enabled,
         )
 
@@ -544,7 +544,7 @@ class CoreCog(commands.Cog, name="Core"):
 
         directs_enabled = GuildDB.get_pings_enabled(
             guild_id=ctx.guild.id,
-            event=Events.DIRECT,
+            event=EventType.DIRECT,
         )
         if not directs_enabled:
             await ctx.reply(
@@ -557,7 +557,7 @@ class CoreCog(commands.Cog, name="Core"):
 
         role_id = GuildDB.get_ping_role(
             guild_id=ctx.guild.id,
-            event=Events.DIRECT,
+            event=EventType.DIRECT,
         )
         if role_id is None:
             await ctx.reply(
@@ -625,7 +625,7 @@ class CoreCog(commands.Cog, name="Core"):
 
         pokemon_enabled = GuildDB.get_pings_enabled(
             guild_id=ctx.guild.id,
-            event=Events.POKEMON,
+            event=EventType.POKEMON,
         )
         if not pokemon_enabled:
             await ctx.reply(
@@ -638,7 +638,7 @@ class CoreCog(commands.Cog, name="Core"):
 
         role_id = GuildDB.get_ping_role(
             guild_id=ctx.guild.id,
-            event=Events.POKEMON,
+            event=EventType.POKEMON,
         )
         if role_id is None:
             await ctx.reply(
@@ -713,7 +713,7 @@ class CoreCog(commands.Cog, name="Core"):
 
         directs_enabled = GuildDB.get_pings_enabled(
             guild_id=ctx.guild.id,
-            event=Events.DIRECT,
+            event=EventType.DIRECT,
         )
         if not directs_enabled:
             await ctx.reply(
@@ -726,7 +726,7 @@ class CoreCog(commands.Cog, name="Core"):
 
         role_id = GuildDB.get_ping_role(
             guild_id=ctx.guild.id,
-            event=Events.DIRECT,
+            event=EventType.DIRECT,
         )
         if role_id is None:
             await ctx.reply(
@@ -793,7 +793,7 @@ class CoreCog(commands.Cog, name="Core"):
 
         directs_enabled = GuildDB.get_pings_enabled(
             guild_id=ctx.guild.id,
-            event=Events.POKEMON,
+            event=EventType.POKEMON,
         )
         if not directs_enabled:
             await ctx.reply(
@@ -806,7 +806,7 @@ class CoreCog(commands.Cog, name="Core"):
 
         role_id = GuildDB.get_ping_role(
             guild_id=ctx.guild.id,
-            event=Events.POKEMON,
+            event=EventType.POKEMON,
         )
         if role_id is None:
             await ctx.reply(
@@ -855,8 +855,8 @@ class CoreCog(commands.Cog, name="Core"):
 
         now = datetime.now(UTC)
 
-        direct_events = EventDB.get_events(Events.DIRECT)
-        pokemon_events = EventDB.get_events(Events.POKEMON)
+        direct_events = EventDB.get_events(EventType.DIRECT)
+        pokemon_events = EventDB.get_events(EventType.POKEMON)
 
         msgs: list[str] = []
 
@@ -936,9 +936,9 @@ class CoreCog(commands.Cog, name="Core"):
 
         kind_str = kind.casefold()
         if kind_str == "direct":
-            event = Events.DIRECT
+            event = EventType.DIRECT
         elif kind_str == "pokemon":
-            event = Events.POKEMON
+            event = EventType.POKEMON
         else:
             await ctx.reply(f"Unknown event {kind!r}")
             return None

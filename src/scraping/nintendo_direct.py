@@ -6,7 +6,7 @@ from typing import TypedDict
 import aiohttp
 
 from src.database import EventDB
-from src.events import Events
+from src.events import EventType
 from src.scraping.scraper_exceptions import ScrapeException
 
 
@@ -23,24 +23,24 @@ class _DirectData(TypedDict):
 async def get_upcoming_nintendo_directs() -> list[datetime]:
     call_time = datetime.now(tz=UTC)
 
-    stored_events = EventDB.get_events(Events.DIRECT)
+    stored_events = EventDB.get_events(EventType.DIRECT)
     if stored_events is not None:
         upcoming: list[datetime] = []
         for event_dt in stored_events:
             if call_time < event_dt:
                 upcoming.append(event_dt)
             else:
-                EventDB.delete_event(Events.DIRECT, event_dt)
+                EventDB.delete_event(EventType.DIRECT, event_dt)
 
         return upcoming
 
     scraped_upcoming = await _fetch_sunappu_directs()
 
     if len(scraped_upcoming) == 0:
-        EventDB.delete_all_events(Events.DIRECT)
+        EventDB.delete_all_events(EventType.DIRECT)
 
     for dt in scraped_upcoming:
-        EventDB.store_event(Events.DIRECT, dt)
+        EventDB.store_event(EventType.DIRECT, dt)
 
     return scraped_upcoming
 
