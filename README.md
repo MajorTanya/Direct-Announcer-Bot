@@ -26,7 +26,7 @@ very high up in the list (e.g. the Pokémon YouTube Channel often schedules a lo
 streams regarding regional tournaments, etc.).
 
 [^1]: Specifically, it
-uses [Sunappu's Nintendo Direct countdown](https://nintendodirect.sunappu.net/en)
+uses [Sunappu's Nintendo Direct countdown](https://nintendodirect.sunappu.net/en) API
 for Nintendo Direct events. Used to rely on scraping Bulbapedia for Pokémon Presents
 but that is no longer possible. Instead, I do my best to schedule those manually.
 
