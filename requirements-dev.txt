@@ -12,7 +12,7 @@ aiohttp==3.14.5
     #   discord-py
 aiosignal==1.4.0
     # via aiohttp
-apscheduler==3.11.3
+apscheduler==3.11.4
     # via DirectAnnouncerBot (pyproject.toml)
 attrs==26.1.0
     # via aiohttp
@@ -28,7 +28,7 @@ discord-py==2.7.1
     # via DirectAnnouncerBot (pyproject.toml)
 distlib==0.4.5
     # via virtualenv
-filelock==4.6.1
+filelock==4.7.0
     # via
     #   python-discovery
     #   virtualenv
@@ -60,7 +60,7 @@ packaging==26.4
     #   virtualenv
 pathspec==1.1.1
     # via black
-platformdirs==4.15.1
+platformdirs==4.16.0
     # via
     #   black
     #   virtualenv
@@ -72,7 +72,7 @@ propcache==0.5.4
     #   yarl
 pyright==1.1.414
     # via DirectAnnouncerBot (pyproject.toml)
-python-discovery==1.9.14
+python-discovery==1.9.16
     # via virtualenv
 python-dotenv==1.2.4
     # via DirectAnnouncerBot (pyproject.toml)
@@ -86,7 +86,7 @@ tzdata==2026.6
     # via tzlocal
 tzlocal==5.4.5
     # via apscheduler
-virtualenv==21.18.1
+virtualenv==21.19.0
     # via pre-commit
 yarl==1.25.1
     # via aiohttp
