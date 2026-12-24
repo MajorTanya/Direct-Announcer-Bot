@@ -189,6 +189,15 @@ class CoreCog(commands.Cog, name="Core"):
             )
         return None
 
+    def _purge_stale_jobs(self, event_type: EventType, events: list[Event]) -> None:
+        keep = {e.to_job_id() for e in events}
+        for job in self.scheduler.get_jobs():
+            if (
+                job.id.startswith(f"{event_type.to_str()}_notify_")
+                and job.id not in keep
+            ):
+                job.remove()
+
     @tasks.loop(hours=6)
     async def scraper_task(self) -> None:
         try:
@@ -197,11 +206,14 @@ class CoreCog(commands.Cog, name="Core"):
                 self._schedule_notification(direct)
         except Exception as e:
             _LOGGER.error("Failed to fetch Directs", exc_info=e)
+        else:
+            self._purge_stale_jobs(EventType.DIRECT, upcoming_directs)
 
         upcoming_presents = EventDB.get_events(EventType.POKEMON)
         if upcoming_presents is not None:
             for presents in upcoming_presents:
                 self._schedule_notification(presents)
+            self._purge_stale_jobs(EventType.POKEMON, upcoming_presents)
 
     @scraper_task.before_loop
     async def before_scraper_task(self) -> None:

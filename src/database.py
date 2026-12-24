@@ -6,7 +6,7 @@ from collections.abc import Generator
 from contextlib import closing, contextmanager
 from datetime import datetime
 from itertools import islice
-from typing import NamedTuple
+from typing import NamedTuple, assert_never
 
 from src.events import Event, EventType
 
@@ -434,9 +434,6 @@ class EventDB:
             _LOGGER.error("Error getting %r timestamp", event, exc_info=e)
             return None
         else:
-            if len(rows) == 0:
-                return None
-
             return sorted(
                 (
                     Event(
@@ -475,6 +472,30 @@ class EventDB:
                 event.start_dt.isoformat(),
                 exc_info=e,
             )
+
+        return None
+
+    @staticmethod
+    def set_events_with_purge(event: EventType, events: list[Event]) -> None:
+        if event is EventType.DIRECT:
+            purge_query = _DELETE_ALL_DIRECT_EVENTS
+            store_query = _INSERT_DIRECT_EVENT
+        elif event is EventType.POKEMON:
+            purge_query = _DELETE_ALL_POKEMON_EVENTS
+            store_query = _INSERT_POKEMON_EVENT
+        else:
+            assert_never(event)
+
+        try:
+            with _open_db_cursor() as cur:
+                cur.execute(purge_query)
+                cur.executemany(
+                    store_query,
+                    ((e.start_dt.isoformat(), e.topic, e.duration) for e in events),
+                )
+        except sqlite3.Error as e:
+            _LOGGER.error("Error setting events %r", events, exc_info=e)
+            return None
 
         return None
 

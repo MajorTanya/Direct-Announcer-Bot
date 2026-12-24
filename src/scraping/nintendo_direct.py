@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from datetime import UTC, datetime
 from typing import TypedDict
 
@@ -8,6 +9,8 @@ import aiohttp
 from src.database import EventDB
 from src.events import Event, EventType
 from src.scraping.scraper_exceptions import ScrapeException
+
+_LOGGER = logging.getLogger(f"dabot.{__name__}")
 
 
 class _DirectData(TypedDict):
@@ -21,26 +24,26 @@ class _DirectData(TypedDict):
 
 
 async def get_upcoming_nintendo_directs() -> list[Event]:
-    call_time = datetime.now(tz=UTC)
+    try:
+        scraped_upcoming = await _fetch_sunappu_directs()
+    except (
+        ScrapeException,
+        aiohttp.ClientError,
+        TimeoutError,
+        json.JSONDecodeError,
+    ) as e:
+        _LOGGER.error(
+            "Failed to fetch Directs from Sunappu, falling back on stored",
+            exc_info=e,
+        )
+        now = datetime.now(tz=UTC)
+        stored = EventDB.get_events(EventType.DIRECT)
+        if stored is None:
+            raise
 
-    stored_events = EventDB.get_events(EventType.DIRECT)
-    if stored_events is not None:
-        upcoming: list[Event] = []
-        for event in stored_events:
-            if call_time < event.start_dt:
-                upcoming.append(event)
-            else:
-                EventDB.delete_event(event)
+        return [e for e in stored if e.start_dt > now]
 
-        return upcoming
-
-    scraped_upcoming = await _fetch_sunappu_directs()
-
-    if len(scraped_upcoming) == 0:
-        EventDB.delete_all_events(EventType.DIRECT)
-
-    for event in scraped_upcoming:
-        EventDB.store_event(event)
+    EventDB.set_events_with_purge(EventType.DIRECT, scraped_upcoming)
 
     return scraped_upcoming
 
