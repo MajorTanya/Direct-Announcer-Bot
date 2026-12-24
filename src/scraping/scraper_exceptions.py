@@ -14,10 +14,3 @@ class ScrapeException(Exception):
             f"{raw_payload!r}"
         )
         super().__init__()
-
-
-class ParseException(Exception):
-
-    def __init__(self, source: Literal["Sunappu"], context: str) -> None:
-        self.msg = f"Could not parse {source} response. {context}"
-        super().__init__()

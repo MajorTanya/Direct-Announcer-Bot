@@ -15,7 +15,6 @@ from src.bot import DirectAnnouncerBot
 from src.database import EventDB, GuildDB, LogDB
 from src.events import Event, EventType
 from src.scraping.nintendo_direct import get_upcoming_nintendo_directs
-from src.scraping.scraper_exceptions import ParseException, ScrapeException
 from src.util import NO_MENTIONS_AT_ALL
 
 _POKEMON_YT_CHANNEL = "https://www.youtube.com/@pokemon/videos"
@@ -196,8 +195,8 @@ class CoreCog(commands.Cog, name="Core"):
             upcoming_directs = await get_upcoming_nintendo_directs()
             for direct in upcoming_directs:
                 self._schedule_notification(direct)
-        except (ScrapeException, ParseException) as e:
-            _LOGGER.error(e.msg)
+        except Exception as e:
+            _LOGGER.error("Failed to fetch Directs", exc_info=e)
 
         upcoming_presents = EventDB.get_events(EventType.POKEMON)
         if upcoming_presents is not None:
