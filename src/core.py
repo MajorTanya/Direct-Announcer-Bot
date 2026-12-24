@@ -16,7 +16,7 @@ from src.database import EventDB, GuildDB, LogDB
 from src.events import Event, EventType
 from src.scraping.nintendo_direct import get_upcoming_nintendo_directs
 from src.scraping.scraper_exceptions import ParseException, ScrapeException
-from src.util import MENTION_ROLES, NO_MENTIONS_AT_ALL
+from src.util import NO_MENTIONS_AT_ALL
 
 _POKEMON_YT_CHANNEL = "https://www.youtube.com/@pokemon/videos"
 _NINTENDO_YT_CHANNEL = "https://www.youtube.com/@NintendoAmerica/videos"
@@ -112,7 +112,7 @@ def _notify_for_event(
                     f"Topic: {topic}\n\n"
                     f"Channel link: {channel_link}"
                 ),
-                allowed_mentions=MENTION_ROLES,
+                allowed_mentions=discord.AllowedMentions(roles=[role]),
             )
             bot.loop.create_task(coro)
         except discord.HTTPException as e:
