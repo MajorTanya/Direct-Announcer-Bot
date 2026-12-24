@@ -97,12 +97,18 @@ def _notify_for_event(
                 if event.topic is not None
                 else "No specific topic known"
             )
+            duration = (
+                f"Duration: {event.duration} Minutes\n"
+                if event.duration is not None
+                else ""
+            )
             coro = channel.send(
                 (
                     f"{role.mention}\n"
                     f"{event.type.to_display_str()} is starting soon!\n"
                     f"Scheduled for {format_dt(event.start_dt, style="s")} "
                     f"({format_dt(event.start_dt, style="R")}).\n"
+                    f"{duration}"  # brings its own newline if needed
                     f"Topic: {topic}\n\n"
                     f"Channel link: {channel_link}"
                 ),
@@ -128,11 +134,15 @@ def _format_dt(dt: datetime) -> str:
 
 
 def _make_upcoming_text(event: Event) -> str:
+    duration = (
+        f"  Duration: {event.duration} Minutes\n" if event.duration is not None else ""
+    )
     topic = (
         f"**{event.topic}**" if event.topic is not None else "No specific topic known"
     )
     return (
         f"**{event.type.to_display_str()}** on {_format_dt(event.start_dt)}\n"
+        f"{duration}"  # brings its own newlines if needed
         f"  Topic: {topic}"
     )
 
@@ -950,6 +960,7 @@ class CoreCog(commands.Cog, name="Core"):
         kind: Literal["direct", "pokemon"],
         timestamp: int,
         topic: str,
+        duration: int,
     ) -> None:
         if ctx.author.id != DEV_ID or ctx.guild is None or ctx.guild.id != DEV_GUILD:
             return None
@@ -976,7 +987,9 @@ class CoreCog(commands.Cog, name="Core"):
                 f"Is this {event_type.to_display_str()} date correct?\n"
                 f"{formatted_dt}\n\n"
                 f"Is this topic correct?\n"
-                f"> {topic}"
+                f"> {topic}\n\n"
+                f"Is this duration correct?\n"
+                f"**{duration}** Minutes"
             ),
             view=confirmation_view,
         )
@@ -1001,6 +1014,7 @@ class CoreCog(commands.Cog, name="Core"):
             type=event_type,
             start_dt=event_dt,
             topic=topic,
+            duration=duration,
         )
 
         EventDB.store_event(event)
@@ -1008,7 +1022,8 @@ class CoreCog(commands.Cog, name="Core"):
 
         await msg.edit(
             content=(
-                f"Scheduled {event.type.to_display_str()} for {formatted_dt}.\n"
+                f"Scheduled {event.type.to_display_str()} for {formatted_dt} "
+                f"(Duration: {duration} Minutes).\n"
                 f"Topic: {topic}"
             ),
             view=None,

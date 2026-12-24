@@ -46,6 +46,12 @@ _MIGRATIONS: dict[int, tuple[tuple[str, str], ...]] = {
             ),
         ),
     ),
+    3: (
+        (
+            "Add duration column to the events table",
+            "ALTER TABLE events ADD COLUMN duration INTEGER;",
+        ),  # no sensible backfill data so no backfill migration
+    ),
 }
 # endregion
 
@@ -57,6 +63,7 @@ _CREATE_EVENTS_TABLE = textwrap.dedent(
         event     INTEGER NOT NULL,
         timestamp TEXT    NOT NULL,
         topic     TEXT,
+        duration  INTEGER,
         PRIMARY KEY (event, timestamp)
     )
     """.strip(),
@@ -91,15 +98,27 @@ _DELETE_DIRECT_EVENT = "DELETE FROM events WHERE event = 0 AND timestamp = ?;"
 _DELETE_ALL_POKEMON_EVENTS = "DELETE FROM events WHERE event = 1;"
 _DELETE_POKEMON_EVENT = "DELETE FROM events WHERE event = 1 AND timestamp = ?;"
 
-_INSERT_DIRECT_EVENT = (
-    "INSERT OR REPLACE INTO events (event, timestamp, topic) VALUES (0, ?, ?);"
+_INSERT_DIRECT_EVENT = textwrap.dedent(
+    """
+    INSERT OR
+    REPLACE
+    INTO events (event, timestamp, topic, duration)
+    VALUES (0, ?, ?, ?);
+    """.strip(),
 )
-_INSERT_POKEMON_EVENT = (
-    "INSERT OR REPLACE INTO events (event, timestamp, topic) VALUES (1, ?, ?);"
+_INSERT_POKEMON_EVENT = textwrap.dedent(
+    """
+    INSERT OR
+    REPLACE
+    INTO events (event, timestamp, topic, duration)
+    VALUES (1, ?, ?, ?);
+    """.strip(),
 )
 
-_SELECT_DIRECT_EVENTS = "SELECT timestamp, topic FROM events WHERE event = 0;"
-_SELECT_POKEMON_EVENTS = "SELECT timestamp, topic FROM events WHERE event = 1;"
+_SELECT_DIRECT_EVENTS = "SELECT timestamp, topic, duration FROM events WHERE event = 0;"
+_SELECT_POKEMON_EVENTS = (
+    "SELECT timestamp, topic, duration FROM events WHERE event = 1;"
+)
 # endregion
 
 # region Guilds DML
@@ -424,6 +443,7 @@ class EventDB:
                         type=event,
                         start_dt=datetime.fromisoformat(e[0]),
                         topic=e[1],
+                        duration=e[2],
                     )
                     for e in rows
                 ),
@@ -440,7 +460,14 @@ class EventDB:
 
         try:
             with _open_db_cursor() as cur:
-                cur.execute(query, (event.start_dt.isoformat(), event.topic))
+                cur.execute(
+                    query,
+                    (
+                        event.start_dt.isoformat(),
+                        event.topic,
+                        event.duration,
+                    ),
+                )
         except sqlite3.Error as e:
             _LOGGER.error(
                 "Error inserting %r timestamp (%r)",
