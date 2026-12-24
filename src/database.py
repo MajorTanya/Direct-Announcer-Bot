@@ -8,7 +8,7 @@ from datetime import datetime
 from itertools import islice
 from typing import NamedTuple
 
-from src.events import EventType
+from src.events import Event, EventType
 
 
 class EventSettings(NamedTuple):
@@ -345,14 +345,16 @@ class GuildDB:
 
 class EventDB:
     @staticmethod
-    def delete_event(event: EventType, dt: datetime) -> bool:
+    def delete_event(event: Event) -> bool:
         query = (
-            _DELETE_DIRECT_EVENT if event is EventType.DIRECT else _DELETE_POKEMON_EVENT
+            _DELETE_DIRECT_EVENT
+            if event.type is EventType.DIRECT
+            else _DELETE_POKEMON_EVENT
         )
 
         try:
             with _open_db_cursor() as cur:
-                cur.execute(query, (dt.isoformat(),))
+                cur.execute(query, (event.start_dt.isoformat(),))
         except sqlite3.Error as e:
             _LOGGER.error("Error deleting %r timestamp", event, exc_info=e)
             return False
@@ -377,7 +379,7 @@ class EventDB:
         return True
 
     @staticmethod
-    def get_events(event: EventType) -> list[datetime] | None:
+    def get_events(event: EventType) -> list[Event] | None:
         query = (
             _SELECT_DIRECT_EVENTS
             if event is EventType.DIRECT
@@ -394,22 +396,24 @@ class EventDB:
         else:
             if len(rows) == 0:
                 return None
-            return sorted(([datetime.fromisoformat(e[0]) for e in rows]))
+            return sorted(Event(event, datetime.fromisoformat(e[0])) for e in rows)
 
     @staticmethod
-    def store_event(event: EventType, timestamp: datetime) -> None:
+    def store_event(event: Event) -> None:
         query = (
-            _INSERT_DIRECT_EVENT if event is EventType.DIRECT else _INSERT_POKEMON_EVENT
+            _INSERT_DIRECT_EVENT
+            if event.type is EventType.DIRECT
+            else _INSERT_POKEMON_EVENT
         )
 
         try:
             with _open_db_cursor() as cur:
-                cur.execute(query, (timestamp.isoformat(),))
+                cur.execute(query, (event.start_dt.isoformat(),))
         except sqlite3.Error as e:
             _LOGGER.error(
                 "Error inserting %r timestamp (%r)",
                 event,
-                timestamp.isoformat(),
+                event.start_dt.isoformat(),
                 exc_info=e,
             )
 
@@ -418,17 +422,17 @@ class EventDB:
 
 class LogDB:
     @staticmethod
-    def log_run(event: EventType, dt: datetime) -> None:
+    def log_run(event: Event) -> None:
         try:
             with _open_db_cursor() as cur:
                 cur.execute(
                     _INSERT_LOG_TIMESTAMP,
-                    (dt.isoformat(), event.to_str()),
+                    (event.start_dt.isoformat(), event.type.to_str()),
                 )
         except sqlite3.Error as e:
             _LOGGER.error(
                 "Error inserting log timestamp (%r)",
-                dt.isoformat(),
+                event.start_dt.isoformat(),
                 exc_info=e,
             )
 

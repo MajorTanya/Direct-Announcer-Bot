@@ -6,7 +6,7 @@ from typing import TypedDict
 import aiohttp
 
 from src.database import EventDB
-from src.events import EventType
+from src.events import Event, EventType
 from src.scraping.scraper_exceptions import ScrapeException
 
 
@@ -20,17 +20,17 @@ class _DirectData(TypedDict):
     tagged_as: list[str]
 
 
-async def get_upcoming_nintendo_directs() -> list[datetime]:
+async def get_upcoming_nintendo_directs() -> list[Event]:
     call_time = datetime.now(tz=UTC)
 
     stored_events = EventDB.get_events(EventType.DIRECT)
     if stored_events is not None:
-        upcoming: list[datetime] = []
-        for event_dt in stored_events:
-            if call_time < event_dt:
-                upcoming.append(event_dt)
+        upcoming: list[Event] = []
+        for event in stored_events:
+            if call_time < event.start_dt:
+                upcoming.append(event)
             else:
-                EventDB.delete_event(EventType.DIRECT, event_dt)
+                EventDB.delete_event(event)
 
         return upcoming
 
@@ -39,13 +39,13 @@ async def get_upcoming_nintendo_directs() -> list[datetime]:
     if len(scraped_upcoming) == 0:
         EventDB.delete_all_events(EventType.DIRECT)
 
-    for dt in scraped_upcoming:
-        EventDB.store_event(EventType.DIRECT, dt)
+    for event in scraped_upcoming:
+        EventDB.store_event(event)
 
     return scraped_upcoming
 
 
-async def _fetch_sunappu_directs() -> list[datetime]:
+async def _fetch_sunappu_directs() -> list[Event]:
     now = datetime.now(tz=UTC)
     async with aiohttp.ClientSession() as session:
         async with session.get(
@@ -56,7 +56,7 @@ async def _fetch_sunappu_directs() -> list[datetime]:
                 raise ScrapeException("Sunappu", res.status, body)
 
     direct_data: list[_DirectData] = json.loads(body)
-    upcoming_dts: list[datetime] = []
+    upcoming_events: list[Event] = []
 
     for data in direct_data:
         # Only care about Directs and Indie Worlds
@@ -68,9 +68,9 @@ async def _fetch_sunappu_directs() -> list[datetime]:
             # events are ordered newest -> oldest, so if this is in the past, stop
             break
 
-        upcoming_dts.append(dt)
+        upcoming_events.append(Event(EventType.DIRECT, dt))
 
-    return upcoming_dts
+    return upcoming_events
 
 
 if __name__ == "__main__":

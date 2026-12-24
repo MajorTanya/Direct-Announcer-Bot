@@ -13,7 +13,7 @@ from discord.utils import format_dt
 from config.config_data import DEV_GUILD, DEV_ID
 from src.bot import DirectAnnouncerBot
 from src.database import EventDB, GuildDB, LogDB
-from src.events import EventType
+from src.events import Event, EventType
 from src.scraping.nintendo_direct import get_upcoming_nintendo_directs
 from src.scraping.scraper_exceptions import ParseException, ScrapeException
 from src.util import MENTION_ROLES, NO_MENTIONS_AT_ALL
@@ -54,10 +54,9 @@ class EditConfirmationView(discord.ui.View):
 def _notify_for_event(
     *,
     bot: DirectAnnouncerBot,
-    event: EventType,
-    dt: datetime,
+    event: Event,
 ) -> None:
-    guild_configs = GuildDB.get_all_guilds_for_event(event)
+    guild_configs = GuildDB.get_all_guilds_for_event(event.type)
     for guild_id, settings in guild_configs.items():
         guild = bot.get_guild(guild_id)
         if guild is None:
@@ -87,16 +86,18 @@ def _notify_for_event(
             continue
 
         channel_link = (
-            _NINTENDO_YT_CHANNEL if event is EventType.DIRECT else _POKEMON_YT_CHANNEL
+            _NINTENDO_YT_CHANNEL
+            if event.type is EventType.DIRECT
+            else _POKEMON_YT_CHANNEL
         )
         _LOGGER.debug("Notifying guild %d about %r", guild_id, event)
         try:
             coro = channel.send(
                 (
                     f"{role.mention}\n"
-                    f"{event.to_display_str()} is starting soon!\n"
-                    f"Scheduled for {format_dt(dt, style="s")} "
-                    f"({format_dt(dt, style="R")}).\n\n"
+                    f"{event.type.to_display_str()} is starting soon!\n"
+                    f"Scheduled for {format_dt(event.start_dt, style="s")} "
+                    f"({format_dt(event.start_dt, style="R")}).\n\n"
                     f"Channel link: {channel_link}"
                 ),
                 allowed_mentions=MENTION_ROLES,
@@ -112,7 +113,7 @@ def _notify_for_event(
             continue
 
     _LOGGER.info("Notified all guilds about %r", event)
-    LogDB.log_run(event, dt)
+    LogDB.log_run(event)
     return None
 
 
@@ -137,25 +138,27 @@ class CoreCog(commands.Cog, name="Core"):
         if self.scheduler.running:
             self.scheduler.shutdown()
 
-    def _schedule_notification(
-        self,
-        dt: datetime,
-        event: EventType,
-    ) -> None:
-        current_job = self.scheduler.get_job(event.to_job_id(dt))
+    def _schedule_notification(self, event: Event) -> None:
+        current_job = self.scheduler.get_job(event.to_job_id())
         assert isinstance(current_job, Job) or current_job is None
-        if (current_job is None) or (current_job.next_run_time != dt):
-            _LOGGER.debug("Scheduling job: %r for %r", event, dt.isoformat())
+        if (current_job is None) or (current_job.next_run_time != event.start_dt):
+            _LOGGER.debug(
+                "Scheduling job: %r for %r",
+                event,
+                event.start_dt.isoformat(),
+            )
             self.scheduler.add_job(
                 _notify_for_event,
-                trigger=DateTrigger(dt - _INTERNAL_NOTIFICATION_OFFSET, timezone=UTC),
+                trigger=DateTrigger(
+                    event.start_dt - _INTERNAL_NOTIFICATION_OFFSET,
+                    timezone=UTC,
+                ),
                 kwargs={
                     "bot": self.bot,
                     "event": event,
-                    "dt": dt,
                 },
-                id=event.to_job_id(dt),
-                name=f"{event.to_display_str()} Notification Job",
+                id=event.to_job_id(),
+                name=f"{event.type.to_display_str()} Notification Job",
                 misfire_grace_time=60,
                 replace_existing=True,
             )
@@ -165,15 +168,15 @@ class CoreCog(commands.Cog, name="Core"):
     async def scraper_task(self) -> None:
         try:
             upcoming_directs = await get_upcoming_nintendo_directs()
-            for dt in upcoming_directs:
-                self._schedule_notification(dt, EventType.DIRECT)
+            for direct in upcoming_directs:
+                self._schedule_notification(direct)
         except (ScrapeException, ParseException) as e:
             _LOGGER.error(e.msg)
 
         upcoming_presents = EventDB.get_events(EventType.POKEMON)
         if upcoming_presents is not None:
-            for dt in upcoming_presents:
-                self._schedule_notification(dt, EventType.POKEMON)
+            for presents in upcoming_presents:
+                self._schedule_notification(presents)
 
     @scraper_task.before_loop
     async def before_scraper_task(self) -> None:
@@ -861,14 +864,16 @@ class CoreCog(commands.Cog, name="Core"):
         msgs: list[str] = []
 
         if direct_events is not None and len(direct_events) > 0:
-            for direct_dt in direct_events:
-                if direct_dt > now:
-                    msgs.append(f"**Nintendo Direct** on {_format_dt(direct_dt)}")
+            for direct in direct_events:
+                if direct.start_dt > now:
+                    msgs.append(f"**Nintendo Direct** on {_format_dt(direct.start_dt)}")
 
         if pokemon_events is not None and len(pokemon_events) > 0:
-            for pokemon_dt in pokemon_events:
-                if pokemon_dt > now:
-                    msgs.append(f"**Pokémon Presents** on {_format_dt(pokemon_dt)}")
+            for pokemon in pokemon_events:
+                if pokemon.start_dt > now:
+                    msgs.append(
+                        f"**Pokémon Presents** on {_format_dt(pokemon.start_dt)}",
+                    )
 
         if len(msgs) == 0:
             msg = "None at this time"
@@ -936,9 +941,9 @@ class CoreCog(commands.Cog, name="Core"):
 
         kind_str = kind.casefold()
         if kind_str == "direct":
-            event = EventType.DIRECT
+            event_type = EventType.DIRECT
         elif kind_str == "pokemon":
-            event = EventType.POKEMON
+            event_type = EventType.POKEMON
         else:
             await ctx.reply(f"Unknown event {kind!r}")
             return None
@@ -952,7 +957,7 @@ class CoreCog(commands.Cog, name="Core"):
 
         confirmation_view = EditConfirmationView()
         msg = await ctx.reply(
-            f"Is this {event.to_display_str()} date correct?\n\n{formatted_dt}",
+            f"Is this {event_type.to_display_str()} date correct?\n\n{formatted_dt}",
             view=confirmation_view,
         )
 
@@ -964,19 +969,21 @@ class CoreCog(commands.Cog, name="Core"):
             await msg.edit(content=f"{msg.content}\n\nCancelled.", view=None)
             return None
 
-        stored_events = EventDB.get_events(event)
+        stored_events = EventDB.get_events(event_type)
         if stored_events is not None and event_dt in stored_events:
             await msg.edit(
-                content=f"A {event} is already scheduled for {formatted_dt}.",
+                content=f"A {event_type} is already scheduled for {formatted_dt}.",
                 view=None,
             )
             return None
 
-        EventDB.store_event(event, event_dt)
-        self._schedule_notification(event_dt, event=event)
+        event = Event(event_type, event_dt)
+
+        EventDB.store_event(event)
+        self._schedule_notification(event)
 
         await msg.edit(
-            content=f"Scheduled {event.to_display_str()} for {formatted_dt}.",
+            content=f"Scheduled {event.type.to_display_str()} for {formatted_dt}.",
             view=None,
         )
         return None
