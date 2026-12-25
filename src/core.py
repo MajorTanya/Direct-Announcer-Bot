@@ -166,7 +166,8 @@ class CoreCog(commands.Cog, name="Core"):
     def _schedule_notification(self, event: Event) -> None:
         current_job = self.scheduler.get_job(event.to_job_id())
         assert isinstance(current_job, Job) or current_job is None
-        if (current_job is None) or (current_job.next_run_time != event.start_dt):
+        job_time = event.start_dt - _INTERNAL_NOTIFICATION_OFFSET
+        if (current_job is None) or (current_job.next_run_time != job_time):
             _LOGGER.debug(
                 "Scheduling job: %r for %r",
                 event,
@@ -174,10 +175,7 @@ class CoreCog(commands.Cog, name="Core"):
             )
             self.scheduler.add_job(
                 _notify_for_event,
-                trigger=DateTrigger(
-                    event.start_dt - _INTERNAL_NOTIFICATION_OFFSET,
-                    timezone=UTC,
-                ),
+                trigger=DateTrigger(job_time, timezone=UTC),
                 kwargs={
                     "bot": self.bot,
                     "event": event,
