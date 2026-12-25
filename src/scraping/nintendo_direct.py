@@ -1,13 +1,16 @@
 import asyncio
 import json
+import logging
 from datetime import UTC, datetime
 from typing import TypedDict
 
 import aiohttp
 
 from src.database import EventDB
-from src.events import EventType
+from src.events import Event, EventType
 from src.scraping.scraper_exceptions import ScrapeException
+
+_LOGGER = logging.getLogger(f"dabot.{__name__}")
 
 
 class _DirectData(TypedDict):
@@ -20,32 +23,31 @@ class _DirectData(TypedDict):
     tagged_as: list[str]
 
 
-async def get_upcoming_nintendo_directs() -> list[datetime]:
-    call_time = datetime.now(tz=UTC)
+async def get_upcoming_nintendo_directs() -> list[Event]:
+    try:
+        scraped_upcoming = await _fetch_sunappu_directs()
 
-    stored_events = EventDB.get_events(EventType.DIRECT)
-    if stored_events is not None:
-        upcoming: list[datetime] = []
-        for event_dt in stored_events:
-            if call_time < event_dt:
-                upcoming.append(event_dt)
-            else:
-                EventDB.delete_event(EventType.DIRECT, event_dt)
+        EventDB.set_events_with_purge(EventType.DIRECT, scraped_upcoming)
+    except (
+        ScrapeException,
+        aiohttp.ClientError,
+        TimeoutError,
+        json.JSONDecodeError,
+    ) as e:
+        _LOGGER.error(
+            "Failed to fetch Directs from Sunappu, falling back on stored",
+            exc_info=e,
+        )
 
-        return upcoming
+    now = datetime.now(tz=UTC)
+    stored = EventDB.get_events(EventType.DIRECT)
+    if stored is None:
+        raise Exception("Error getting events from DB")
 
-    scraped_upcoming = await _fetch_sunappu_directs()
-
-    if len(scraped_upcoming) == 0:
-        EventDB.delete_all_events(EventType.DIRECT)
-
-    for dt in scraped_upcoming:
-        EventDB.store_event(EventType.DIRECT, dt)
-
-    return scraped_upcoming
+    return [e for e in stored if e.start_dt > now]
 
 
-async def _fetch_sunappu_directs() -> list[datetime]:
+async def _fetch_sunappu_directs() -> list[Event]:
     now = datetime.now(tz=UTC)
     async with aiohttp.ClientSession() as session:
         async with session.get(
@@ -56,7 +58,7 @@ async def _fetch_sunappu_directs() -> list[datetime]:
                 raise ScrapeException("Sunappu", res.status, body)
 
     direct_data: list[_DirectData] = json.loads(body)
-    upcoming_dts: list[datetime] = []
+    upcoming_events: list[Event] = []
 
     for data in direct_data:
         # Only care about Directs and Indie Worlds
@@ -68,9 +70,16 @@ async def _fetch_sunappu_directs() -> list[datetime]:
             # events are ordered newest -> oldest, so if this is in the past, stop
             break
 
-        upcoming_dts.append(dt)
+        upcoming_events.append(
+            Event(
+                type=EventType.DIRECT,
+                start_dt=dt,
+                topic=data.get("topic"),
+                duration=data.get("duration"),
+            ),
+        )
 
-    return upcoming_dts
+    return upcoming_events
 
 
 if __name__ == "__main__":

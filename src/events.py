@@ -1,6 +1,6 @@
 import enum
 from datetime import datetime
-from typing import assert_never
+from typing import NamedTuple, assert_never
 
 
 class EventType(enum.Enum):
@@ -26,14 +26,6 @@ class EventType(enum.Enum):
         else:
             assert_never(self)
 
-    def to_job_id(self, dt: datetime) -> str:
-        if self is EventType.DIRECT:
-            return f"{self.to_str()}_notify_{dt.date().isoformat()}"
-        elif self is EventType.POKEMON:
-            return f"{self.to_str()}_notify_{dt.date().isoformat()}"
-        else:
-            assert_never(self)
-
     def to_display_str(self) -> str:
         if self is EventType.DIRECT:
             return "Nintendo Direct"
@@ -41,3 +33,18 @@ class EventType(enum.Enum):
             return "Pokémon Presents"
         else:
             assert_never(self)
+
+
+class Event(NamedTuple):
+    type: EventType
+    start_dt: datetime
+    topic: str | None
+    duration: int | None
+
+    def to_job_id(self) -> str:
+        if self.type is EventType.DIRECT:
+            return f"{self.type.to_str()}_notify_{self.start_dt.date().isoformat()}"
+        elif self.type is EventType.POKEMON:
+            return f"{self.type.to_str()}_notify_{self.start_dt.date().isoformat()}"
+        else:
+            assert_never(self.type)

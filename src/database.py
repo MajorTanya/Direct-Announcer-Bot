@@ -6,9 +6,9 @@ from collections.abc import Generator
 from contextlib import closing, contextmanager
 from datetime import datetime
 from itertools import islice
-from typing import NamedTuple
+from typing import NamedTuple, assert_never
 
-from src.events import EventType
+from src.events import Event, EventType
 
 
 class EventSettings(NamedTuple):
@@ -28,6 +28,36 @@ _MIGRATIONS: dict[int, tuple[tuple[str, str], ...]] = {
             "DROP TABLE IF EXISTS timestamps;",
         ),
     ),
+    2: (
+        (
+            "Add topic column to the events table",
+            "ALTER TABLE events ADD COLUMN topic TEXT;",
+        ),
+        (
+            "Backfill topic column in events table",
+            textwrap.dedent(
+                """
+                UPDATE events
+                SET topic = CASE event
+                                WHEN 0 THEN 'Nintendo Direct'
+                                ELSE 'Pokémon Presents' END
+                WHERE event in (0, 1);
+                """.strip(),
+            ),
+        ),
+    ),
+    3: (
+        (
+            "Add duration column to the events table",
+            "ALTER TABLE events ADD COLUMN duration INTEGER;",
+        ),  # no sensible backfill data so no backfill migration
+    ),
+    4: (
+        (
+            "Add manual column to the events table",
+            "ALTER TABLE events ADD COLUMN manual INTEGER NOT NULL DEFAULT 0;",
+        ),
+    ),
 }
 # endregion
 
@@ -37,7 +67,10 @@ _CREATE_EVENTS_TABLE = textwrap.dedent(
     CREATE TABLE IF NOT EXISTS events
     (
         event     INTEGER NOT NULL,
-        timestamp TEXT NOT NULL,
+        timestamp TEXT    NOT NULL,
+        topic     TEXT,
+        duration  INTEGER,
+        manual    INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (event, timestamp)
     )
     """.strip(),
@@ -67,18 +100,49 @@ _CREATE_LOGS_TABLE = textwrap.dedent(
 # endregion
 
 # region Events DML
-_DELETE_ALL_DIRECT_EVENTS = "DELETE FROM events WHERE event = 0;"
-_DELETE_DIRECT_EVENT = "DELETE FROM events WHERE event = 0 AND timestamp = ?;"
-_DELETE_ALL_POKEMON_EVENTS = "DELETE FROM events WHERE event = 1;"
-_DELETE_POKEMON_EVENT = "DELETE FROM events WHERE event = 1 AND timestamp = ?;"
+_DELETE_SCRAPED_DIRECT_EVENTS = "DELETE FROM events WHERE event = 0 AND manual = 0;"
+_DELETE_SCRAPED_POKEMON_EVENTS = "DELETE FROM events WHERE event = 1 AND manual = 0;"
 
-_INSERT_DIRECT_EVENT = "INSERT OR REPLACE INTO events (event, timestamp) VALUES (0, ?);"
-_INSERT_POKEMON_EVENT = (
-    "INSERT OR REPLACE INTO events (event, timestamp) VALUES (1, ?);"
+_DELETE_MANUAL_DIRECTS_ON_DATE = textwrap.dedent(
+    """
+    DELETE
+    FROM events
+    WHERE event = 0
+      AND manual = 1
+      AND substr(timestamp, 1, 10) = ?;
+    """,
+)
+_DELETE_MANUAL_POKEMON_ON_DATE = textwrap.dedent(
+    """
+    DELETE
+    FROM events
+    WHERE event = 1
+      AND manual = 1
+      AND substr(timestamp, 1, 10) = ?;
+    """,
 )
 
-_SELECT_DIRECT_EVENTS = "SELECT timestamp FROM events WHERE event = 0;"
-_SELECT_POKEMON_EVENTS = "SELECT timestamp FROM events WHERE event = 1;"
+_INSERT_DIRECT_EVENT = textwrap.dedent(
+    """
+    INSERT OR
+    REPLACE
+    INTO events (event, timestamp, topic, duration, manual)
+    VALUES (0, ?, ?, ?, ?);
+    """.strip(),
+)
+_INSERT_POKEMON_EVENT = textwrap.dedent(
+    """
+    INSERT OR
+    REPLACE
+    INTO events (event, timestamp, topic, duration, manual)
+    VALUES (1, ?, ?, ?, ?);
+    """.strip(),
+)
+
+_SELECT_DIRECT_EVENTS = "SELECT timestamp, topic, duration FROM events WHERE event = 0;"
+_SELECT_POKEMON_EVENTS = (
+    "SELECT timestamp, topic, duration FROM events WHERE event = 1;"
+)
 # endregion
 
 # region Guilds DML
@@ -345,39 +409,7 @@ class GuildDB:
 
 class EventDB:
     @staticmethod
-    def delete_event(event: EventType, dt: datetime) -> bool:
-        query = (
-            _DELETE_DIRECT_EVENT if event is EventType.DIRECT else _DELETE_POKEMON_EVENT
-        )
-
-        try:
-            with _open_db_cursor() as cur:
-                cur.execute(query, (dt.isoformat(),))
-        except sqlite3.Error as e:
-            _LOGGER.error("Error deleting %r timestamp", event, exc_info=e)
-            return False
-
-        return True
-
-    @staticmethod
-    def delete_all_events(event: EventType) -> bool:
-        query = (
-            _DELETE_ALL_DIRECT_EVENTS
-            if event is EventType.DIRECT
-            else _DELETE_ALL_POKEMON_EVENTS
-        )
-
-        try:
-            with _open_db_cursor() as cur:
-                cur.execute(query)
-        except sqlite3.Error as e:
-            _LOGGER.error("Error deleting %r timestamp", event, exc_info=e)
-            return False
-
-        return True
-
-    @staticmethod
-    def get_events(event: EventType) -> list[datetime] | None:
+    def get_events(event: EventType) -> list[Event] | None:
         query = (
             _SELECT_DIRECT_EVENTS
             if event is EventType.DIRECT
@@ -392,43 +424,92 @@ class EventDB:
             _LOGGER.error("Error getting %r timestamp", event, exc_info=e)
             return None
         else:
-            if len(rows) == 0:
-                return None
-            return sorted(([datetime.fromisoformat(e[0]) for e in rows]))
+            return sorted(
+                (
+                    Event(
+                        type=event,
+                        start_dt=datetime.fromisoformat(e[0]),
+                        topic=e[1],
+                        duration=e[2],
+                    )
+                    for e in rows
+                ),
+                key=lambda ev: ev.start_dt,
+            )
 
     @staticmethod
-    def store_event(event: EventType, timestamp: datetime) -> None:
+    def store_manual_event(event: Event) -> None:
         query = (
-            _INSERT_DIRECT_EVENT if event is EventType.DIRECT else _INSERT_POKEMON_EVENT
+            _INSERT_DIRECT_EVENT
+            if event.type is EventType.DIRECT
+            else _INSERT_POKEMON_EVENT
         )
 
         try:
             with _open_db_cursor() as cur:
-                cur.execute(query, (timestamp.isoformat(),))
+                cur.execute(
+                    query,
+                    (
+                        event.start_dt.isoformat(),
+                        event.topic,
+                        event.duration,
+                        1,
+                    ),
+                )
         except sqlite3.Error as e:
             _LOGGER.error(
                 "Error inserting %r timestamp (%r)",
                 event,
-                timestamp.isoformat(),
+                event.start_dt.isoformat(),
                 exc_info=e,
             )
+
+        return None
+
+    @staticmethod
+    def set_events_with_purge(event: EventType, events: list[Event]) -> None:
+        if event is EventType.DIRECT:
+            purge_query = _DELETE_SCRAPED_DIRECT_EVENTS
+            manual_purge_query = _DELETE_MANUAL_DIRECTS_ON_DATE
+            store_query = _INSERT_DIRECT_EVENT
+        elif event is EventType.POKEMON:
+            purge_query = _DELETE_SCRAPED_POKEMON_EVENTS
+            manual_purge_query = _DELETE_MANUAL_POKEMON_ON_DATE
+            store_query = _INSERT_POKEMON_EVENT
+        else:
+            assert_never(event)
+
+        try:
+            with _open_db_cursor() as cur:
+                cur.execute(purge_query)
+                cur.executemany(
+                    manual_purge_query,
+                    ((e.start_dt.date().isoformat(),) for e in events),
+                )
+                cur.executemany(
+                    store_query,
+                    ((e.start_dt.isoformat(), e.topic, e.duration, 0) for e in events),
+                )
+        except sqlite3.Error as e:
+            _LOGGER.error("Error setting events %r", events, exc_info=e)
+            return None
 
         return None
 
 
 class LogDB:
     @staticmethod
-    def log_run(event: EventType, dt: datetime) -> None:
+    def log_run(event: Event) -> None:
         try:
             with _open_db_cursor() as cur:
                 cur.execute(
                     _INSERT_LOG_TIMESTAMP,
-                    (dt.isoformat(), event.to_str()),
+                    (event.start_dt.isoformat(), event.type.to_str()),
                 )
         except sqlite3.Error as e:
             _LOGGER.error(
                 "Error inserting log timestamp (%r)",
-                dt.isoformat(),
+                event.start_dt.isoformat(),
                 exc_info=e,
             )
 
