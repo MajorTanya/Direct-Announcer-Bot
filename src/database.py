@@ -21,6 +21,10 @@ _DB_FILE_NAME = "direct_scraper.db"
 _LOGGER = logging.getLogger(f"dabot.{__name__}")
 
 # region Migrations
+# Note:
+# Changes to a table schema in a migration require updating the relevant CREATE TABLE
+# statement as well -- this way a fresh database is created with the correct schema
+# immediately
 _MIGRATIONS: dict[int, tuple[tuple[str, str], ...]] = {
     1: (
         (
@@ -213,9 +217,21 @@ def _open_db_cursor() -> Generator[sqlite3.Cursor]:
 def bootstrap_db() -> None:
     try:
         with _open_db_cursor() as cur:
+            cur.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'events';",
+            )
+            is_fresh_db = cur.fetchone() is None
+
             cur.execute(_CREATE_EVENTS_TABLE)
             cur.execute(_CREATE_GUILDS_TABLE)
             cur.execute(_CREATE_LOGS_TABLE)
+
+            if is_fresh_db:
+                # this is a table from scratch, so just force the pragma to latest
+                # so it skips migrations below
+                max_db_version = max(_MIGRATIONS)
+                _LOGGER.debug(f"Stamping fresh database with version {max_db_version}")
+                cur.execute(f"PRAGMA user_version = {max_db_version};")
 
             # Run migrations if needed
             cur.execute("PRAGMA user_version;")
